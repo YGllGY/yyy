@@ -36,6 +36,9 @@
         .summary-item .label { font-size: 11px; color: #6b7280; letter-spacing: 0.4px; }
         .summary-item .value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; transition: color 0.15s; }
 
+        /* 新增：上证指数涨跌幅小字 */
+        .index-pct { font-size: 14px; font-weight: 600; margin-left: 8px; font-variant-numeric: tabular-nums; }
+
         .fund-grid {
             max-width: 1200px; margin: 0 auto;
             display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 20px;
@@ -131,6 +134,7 @@
             .summary-item .value { font-size: 20px; }
             .summary-bar { justify-content: space-between; padding: 14px 18px; }
             .amount-input { width: 150px; }
+            .index-pct { font-size: 12px; margin-left: 6px; }
         }
     </style>
 </head>
@@ -145,6 +149,11 @@
 </div>
 
 <div class="summary-bar">
+    <!-- 新增：上证指数（大A）实时点数与涨跌幅 -->
+    <div class="summary-item">
+        <span class="label">上证指数（大A）</span>
+        <span class="value"><span id="shIndexPoint">—</span><span class="index-pct" id="shIndexPct"></span></span>
+    </div>
     <div class="summary-item">
         <span class="label">总持仓金额</span>
         <span class="value" id="totalAsset">—</span>
@@ -264,6 +273,27 @@
         return { name: parts[1], price: price, preClose: preClose, changePct: isNaN(changePct) ? null : changePct };
     }
 
+    // ======================== 新增：上证指数展示 ========================
+    function updateIndexDisplay(quote) {
+        const pointEl = document.getElementById('shIndexPoint');
+        const pctEl = document.getElementById('shIndexPct');
+        if (!pointEl || !pctEl) return;
+        if (!quote || isNaN(quote.price)) return;   // 拿不到就保留上次显示
+
+        pointEl.textContent = quote.price.toFixed(2);
+        const pct = quote.changePct;
+        if (pct === null || isNaN(pct)) {
+            pctEl.textContent = '';
+            pointEl.className = 'pct-flat';
+            pctEl.className = 'index-pct pct-flat';
+            return;
+        }
+        const cls = pct > 0.01 ? 'pct-up' : (pct < -0.01 ? 'pct-down' : 'pct-flat');
+        pctEl.textContent = (pct > 0 ? '+' : '') + pct.toFixed(2) + '%';
+        pointEl.className = cls;
+        pctEl.className = 'index-pct ' + cls;
+    }
+
     // ======================== 行情刷新 ========================
     function refreshAll(force) {
         if (!force && document.activeElement && document.activeElement.classList.contains('amount-input')) return;
@@ -283,7 +313,8 @@
         const tencentCodes = [
             ...Array.from(stockCodes).map(toTencentCode),
             ...Array.from(proxyCodes),
-            'sz399006'
+            'sz399006',
+            'sh000001'   // 新增：上证指数
         ];
         const url = 'https://qt.gtimg.cn/q=' + tencentCodes.join(',');
 
@@ -305,6 +336,13 @@
             });
             const gemQ = parseTencentQuote('v_sz399006');
             if (gemQ) newQuotes['sz399006'] = gemQ;
+
+            // 新增：解析上证指数
+            const shIndexQ = parseTencentQuote('v_sh000001');
+            if (shIndexQ) {
+                newQuotes['sh000001'] = shIndexQ;
+                updateIndexDisplay(shIndexQ);
+            }
 
             // 检查是否成功获取了行情
             if (Object.keys(newQuotes).length > 0) {
